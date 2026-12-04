@@ -1,0 +1,167 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SHOPKU</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Arial}
+body{background:#f7f4ff;color:#292039}
+header{background:#713bd1;color:white;text-align:center;padding:25px}
+main{max-width:1100px;margin:auto;padding:20px}
+h2{margin:25px 0 15px;color:#6030b5}
+.produk{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px}
+.kartu{background:white;padding:12px;border-radius:12px;box-shadow:0 2px 8px #ddd;overflow:hidden}
+.kartu img{width:100%;height:180px;object-fit:cover;border-radius:9px;background:#eee;display:block}
+.kartu h3{margin-top:10px}
+.harga{color:#713bd1;font-weight:bold;margin:10px 0}
+button{background:#713bd1;color:white;border:0;padding:12px;border-radius:8px;cursor:pointer;width:100%;margin-top:7px}
+button:hover{background:#5424a5}
+.admin,.keranjang{background:white;padding:18px;border-radius:12px;margin-top:25px}
+input,select{width:100%;padding:12px;margin:7px 0;border:1px solid #ddd;border-radius:8px}
+.hapus{background:#d33}
+</style>
+</head>
+<body>
+
+<header>
+<h1>SHOPKU</h1>
+<p>Selamat datang di toko kami!</p>
+</header>
+
+<main>
+<h2>Daftar Produk</h2>
+<div class="produk" id="daftarProduk">
+<p>Memuat produk...</p>
+</div>
+
+<div class="keranjang">
+<h2>Keranjang Belanja</h2>
+<div id="isiKeranjang">Belum ada produk.</div>
+<h3 id="total">Total: Rp0</h3>
+<button onclick="checkout()">Pesan melalui WhatsApp</button>
+</div>
+
+<div class="admin">
+<h2>Panel Pemilik SHOPKU</h2>
+<input id="namaProduk" placeholder="Nama produk">
+<input id="hargaProduk" type="number" placeholder="Harga produk">
+<select id="kategoriProduk">
+<option value="Makanan">Makanan</option>
+<option value="Minuman">Minuman</option>
+</select>
+<input id="fotoProduk" type="file" accept="image/*">
+<button onclick="tambahProduk()">Tambah Produk</button>
+</div>
+</main>
+
+<script>
+const nomorPenjual="08816796392";
+let produk=[];
+let keranjang=[];
+
+window.terimaProdukSHOPKU=function(data){
+produk=data;
+tampilProduk();
+};
+
+function rupiah(n){
+return "Rp"+Number(n).toLocaleString("id-ID");
+}
+
+function tampilProduk(){
+const tempat=document.getElementById("daftarProduk");
+
+if(!produk.length){
+tempat.innerHTML="<p>Belum ada produk.</p>";
+return;
+}
+
+tempat.innerHTML=produk.map((p,i)=>`
+<div class="kartu">
+<img src="${p.foto || ''}" alt="${p.nama}" onerror="this.style.display='none'">
+<h3>${p.nama}</h3>
+<p class="harga">${rupiah(p.harga)}</p>
+<button onclick="tambahKeranjang(${i})">Tambah ke Keranjang</button>
+<button class="hapus" onclick="hapusProduk(${i})">Hapus Produk</button>
+</div>
+`).join("");
+}
+
+async function tambahProduk(){
+const nama=document.getElementById("namaProduk").value.trim();
+const harga=document.getElementById("hargaProduk").value;
+const kategori=document.getElementById("kategoriProduk").value;
+const file=document.getElementById("fotoProduk").files[0];
+
+if(!nama||!harga||!file){
+alert("Isi nama, harga, dan pilih foto!");
+return;
+}
+
+const reader=new FileReader();
+reader.onload=function(){
+const img=new Image();
+img.onload=async function(){
+const canvas=document.createElement("canvas");
+const skala=Math.min(1,800/Math.max(img.width,img.height));
+canvas.width=img.width*skala;
+canvas.height=img.height*skala;
+canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+const foto=canvas.toDataURL("image/jpeg",0.65);
+
+try{
+await window.simpanProdukSHOPKU({nama,harga,foto,kategori});
+document.getElementById("namaProduk").value="";
+document.getElementById("hargaProduk").value="";
+document.getElementById("fotoProduk").value="";
+alert("Produk berhasil ditambahkan!");
+}catch(e){
+alert("Gagal menyimpan: "+e.message);
+}
+};
+img.src=reader.result;
+};
+reader.readAsDataURL(file);
+}
+
+async function hapusProduk(i){
+if(!confirm("Hapus produk ini?"))return;
+try{
+await window.hapusProdukSHOPKU(produk[i].id);
+}catch(e){
+alert("Gagal menghapus: "+e.message);
+}
+}
+
+function tambahKeranjang(i){
+keranjang.push(produk[i]);
+tampilKeranjang();
+}
+
+function tampilKeranjang(){
+let total=0;
+document.getElementById("isiKeranjang").innerHTML=keranjang.map(p=>{
+total+=Number(p.harga);
+return `<p>${p.nama} - ${rupiah(p.harga)}</p>`;
+}).join("")||"Belum ada produk.";
+document.getElementById("total").innerText="Total: "+rupiah(total);
+}
+
+function checkout(){
+if(!keranjang.length){alert("Keranjang kosong!");return;}
+let total=0;
+let pesan="Halo, saya mau pesan:%0A";
+keranjang.forEach(p=>{
+pesan+=`- ${p.nama} (${rupiah(p.harga)})%0A`;
+total+=Number(p.harga);
+});
+pesan+=`Total: ${rupiah(total)}`;
+window.open(`https://wa.me/${nomorPenjual}?text=${pesan}`,"_blank");
+}
+</script>
+
+<script type="module" src="firebase.js"></script>
+</body>
+</html>
